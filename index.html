@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analisi Progressione Palla — AS Roma vs Sporting CP</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0b0f19;
+      color: #f1f5f9;
+    }
+    .glass-card {
+      background: rgba(17, 24, 39, 0.85);
+      border: 1px solid rgba(51, 65, 85, 0.6);
+      backdrop-filter: blur(12px);
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    th.sortable {
+      cursor: pointer;
+      user-select: none;
+    }
+    th.sortable:hover {
+      color: #ffffff;
+      background-color: rgba(30, 41, 59, 0.8);
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-rose-500/30">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Header -->
+    <header class="glass-card rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
+          <span class="inline-block w-2 h-2 rounded-full bg-rose-500"></span>
+          Match Analytics • Progressione Palla
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+          AS Roma <span class="text-slate-500 font-normal">vs</span> Sporting CP
+        </h1>
+        <p class="text-sm text-slate-400 mt-1">
+          Confronto metriche di progressione, conduzioni palla (carries) e passaggi nella metà campo avversaria
+        </p>
+      </div>
+
+      <!-- Controls -->
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- Team Filter -->
+        <div class="flex rounded-xl bg-slate-900/90 p-1 border border-slate-800" id="teamFilter">
+          <button data-team="ALL" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-white transition">Entrambe</button>
+          <button data-team="AS Roma" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">AS Roma</button>
+          <button data-team="Sporting CP" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">Sporting CP</button>
+        </div>
+
+        <!-- Position Filter -->
+        <select id="posFilter" class="bg-slate-900/90 border border-slate-800 text-slate-200 text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:border-slate-600">
+          <option value="ALL">Tutti i Ruoli</option>
+          <option value="D">Difensori (D)</option>
+          <option value="M">Centrocampisti (M)</option>
+          <option value="F">Attaccanti (F)</option>
+          <option value="G">Portieri (G)</option>
+        </select>
+
+        <!-- Min Minutes -->
+        <select id="minFilter" class="bg-slate-900/90 border border-slate-800 text-slate-200 text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:border-slate-600">
+          <option value="0">Minuti: Tutti</option>
+          <option value="15">Minuti ≥ 15'</option>
+          <option value="45">Minuti ≥ 45'</option>
+          <option value="70">Minuti ≥ 70'</option>
+        </select>
+
+        <!-- Per 90 Toggle -->
+        <label class="inline-flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 cursor-pointer select-none">
+          <input type="checkbox" id="per90Toggle" class="accent-rose-500 w-3.5 h-3.5 rounded" />
+          <span class="text-xs font-semibold text-slate-200">Per 90' <span class="text-slate-500">(≥15')</span></span>
+        </label>
+      </div>
+    </header>
+
+    <!-- Team Head-to-Head KPI Cards -->
+    <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" id="kpiGrid"></section>
+
+    <!-- Charts Row 1 -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Top Players Bar Chart -->
+      <div class="lg:col-span-7 glass-card rounded-2xl p-5 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-white">Top 12 Giocatori per Progressione</h2>
+            <p class="text-xs text-slate-400">Ordinati per metrica selezionata</p>
+          </div>
+          <div class="flex rounded-lg bg-slate-900 p-1 border border-slate-800 text-xs" id="barMetricSelector">
+            <button data-metric="prog" class="px-2.5 py-1 rounded-md font-semibold bg-slate-700 text-white">Prog. Totale</button>
+            <button data-metric="progCarryDist" class="px-2.5 py-1 rounded-md font-semibold text-slate-400 hover:text-white">Cond. Prog.</button>
+            <button data-metric="bestCarry" class="px-2.5 py-1 rounded-md font-semibold text-slate-400 hover:text-white">Miglior Cond.</button>
+          </div>
+        </div>
+        <div class="relative flex-1 min-h-[340px]">
+          <canvas id="topPlayersChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Position Comparison -->
+      <div class="lg:col-span-5 glass-card rounded-2xl p-5 flex flex-col">
+        <div class="mb-4">
+          <h2 class="text-base font-bold text-white">Progressione per Reparto</h2>
+          <p class="text-xs text-slate-400">Contributo totale in metri per ruolo (D, M, F, G)</p>
+        </div>
+        <div class="relative flex-1 min-h-[340px]">
+          <canvas id="positionChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Charts Row 2 -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Scatter: Opposition Half Passes vs Progressive Carries Distance -->
+      <div class="lg:col-span-6 glass-card rounded-2xl p-5 flex flex-col">
+        <div class="mb-4">
+          <h2 class="text-base font-bold text-white">Profilo di Avanzamento: Passaggi vs Conduzioni</h2>
+          <p class="text-xs text-slate-400">Asse X: Passaggi riusciti metà campo avv. • Asse Y: Distanza conduzioni progressive (m) • Dimensione: Progressione totale</p>
+        </div>
+        <div class="relative flex-1 min-h-[320px]">
+          <canvas id="scatterChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Pass Value vs Dribble Value -->
+      <div class="lg:col-span-6 glass-card rounded-2xl p-5 flex flex-col">
+        <div class="mb-4">
+          <h2 class="text-base font-bold text-white">Impatto Qualitativo: Valore Passaggi vs Dribbling</h2>
+          <p class="text-xs text-slate-400">Pass Value Normalized vs Dribble Value Normalized (Top 14 giocatori per minuti/impatto)</p>
+        </div>
+        <div class="relative flex-1 min-h-[320px]">
+          <canvas id="valueChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Player Detailed Table -->
+    <section class="glass-card rounded-2xl overflow-hidden">
+      <div class="p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-white">Dettaglio Individuale Giocatori</h2>
+          <p class="text-xs text-slate-400">Clicca sulle intestazioni di colonna per ordinare • <span id="rowCountLabel">31 giocatori</span></p>
+        </div>
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="Cerca giocatore..."
+          class="bg-slate-900/90 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-slate-600 w-full sm:w-64"
+        />
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-900/80 text-slate-400 border-b border-slate-800 uppercase tracking-wider text-[11px]">
+              <th class="py-3 px-4 sortable" data-sort="name">Giocatore</th>
+              <th class="py-3 px-3 sortable" data-sort="team">Squadra</th>
+              <th class="py-3 px-2 text-center sortable" data-sort="pos">Ruolo</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="mins">Min</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="prog">Prog. Tot (m) ▾</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="progCarryDist">Dist. Cond. Prog (m)</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="progCarries">Cond. Prog (#)</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="bestCarry">Max Cond. (m)</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="carryDist">Dist. Cond. Tot (m)</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="oppPassAcc">Pass. Metà Avv.</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="longAcc">Lanci Lunghi</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="passVal">Pass Val</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="dribVal">Drib Val</th>
+            </tr>
+          </thead>
+          <tbody id="playersTableBody" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const RAW_DATA = [{"team": "AS Roma", "side": "home", "name": "Mile Svilar", "num": 99, "pos": "G", "starter": true, "mins": 90, "prog": 68.1, "carryDist": 109.3, "carries": 12, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 23, "passTot": 29, "oppPassAcc": 1, "oppPassTot": 5, "longAcc": 3, "longTot": 9, "passVal": 0.01, "dribVal": 0.02, "touches": 47}, {"team": "AS Roma", "side": "home", "name": "Leonardo Balerdi", "num": 26, "pos": "D", "starter": true, "mins": 88, "prog": 35.3, "carryDist": 92.0, "carries": 11, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 51, "passTot": 56, "oppPassAcc": 22, "oppPassTot": 25, "longAcc": 0, "longTot": 2, "passVal": 0.05, "dribVal": 0.13, "touches": 75}, {"team": "AS Roma", "side": "home", "name": "Evan Ndicka", "num": 5, "pos": "D", "starter": true, "mins": 90, "prog": 92.4, "carryDist": 172.7, "carries": 19, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 67, "passTot": 71, "oppPassAcc": 17, "oppPassTot": 19, "longAcc": 1, "longTot": 3, "passVal": 0.13, "dribVal": 0.14, "touches": 85}, {"team": "AS Roma", "side": "home", "name": "Mario Hermoso", "num": 22, "pos": "D", "starter": true, "mins": 90, "prog": 85.7, "carryDist": 152.1, "carries": 14, "progCarries": 2, "progCarryDist": 54.9, "bestCarry": 28.9, "passAcc": 57, "passTot": 70, "oppPassAcc": 21, "oppPassTot": 29, "longAcc": 2, "longTot": 6, "passVal": 0.22, "dribVal": 0.17, "touches": 87}, {"team": "AS Roma", "side": "home", "name": "Emanuele Lulli", "num": 77, "pos": "M", "starter": true, "mins": 90, "prog": 136.9, "carryDist": 204.9, "carries": 21, "progCarries": 4, "progCarryDist": 86.0, "bestCarry": 30.5, "passAcc": 33, "passTot": 37, "oppPassAcc": 24, "oppPassTot": 27, "longAcc": 0, "longTot": 1, "passVal": 0.27, "dribVal": 0.33, "touches": 63}, {"team": "AS Roma", "side": "home", "name": "Bryan Cristante", "num": 4, "pos": "M", "starter": true, "mins": 56, "prog": 18.5, "carryDist": 107.6, "carries": 15, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 35, "passTot": 46, "oppPassAcc": 26, "oppPassTot": 33, "longAcc": 4, "longTot": 6, "passVal": 0.21, "dribVal": 0.04, "touches": 55}, {"team": "AS Roma", "side": "home", "name": "Manu Koné", "num": 17, "pos": "M", "starter": true, "mins": 56, "prog": -5.4, "carryDist": 34.7, "carries": 6, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 22, "passTot": 24, "oppPassAcc": 13, "oppPassTot": 15, "longAcc": 1, "longTot": 1, "passVal": 0.12, "dribVal": -0.22, "touches": 36}, {"team": "AS Roma", "side": "home", "name": "Nahuel Molina", "num": 20, "pos": "M", "starter": true, "mins": 83, "prog": 74.8, "carryDist": 105.2, "carries": 7, "progCarries": 5, "progCarryDist": 94.4, "bestCarry": 21.4, "passAcc": 26, "passTot": 35, "oppPassAcc": 17, "oppPassTot": 26, "longAcc": 0, "longTot": 4, "passVal": 0.07, "dribVal": 0.28, "touches": 54}, {"team": "AS Roma", "side": "home", "name": "Matías Soulé", "num": 18, "pos": "F", "starter": true, "mins": 90, "prog": 119.6, "carryDist": 232.9, "carries": 24, "progCarries": 3, "progCarryDist": 58.7, "bestCarry": 25.1, "passAcc": 37, "passTot": 42, "oppPassAcc": 27, "oppPassTot": 32, "longAcc": 0, "longTot": 1, "passVal": 0.04, "dribVal": 0.26, "touches": 63}, {"team": "AS Roma", "side": "home", "name": "Rodrigo Mora", "num": 86, "pos": "F", "starter": true, "mins": 45, "prog": 27.1, "carryDist": 103.5, "carries": 14, "progCarries": 3, "progCarryDist": 35.9, "bestCarry": 11.2, "passAcc": 15, "passTot": 21, "oppPassAcc": 9, "oppPassTot": 15, "longAcc": 0, "longTot": 0, "passVal": -0.24, "dribVal": 0.33, "touches": 36}, {"team": "AS Roma", "side": "home", "name": "Donyell Malen", "num": 14, "pos": "F", "starter": true, "mins": 90, "prog": 61.5, "carryDist": 116.5, "carries": 9, "progCarries": 2, "progCarryDist": 63.0, "bestCarry": 39.9, "passAcc": 12, "passTot": 16, "oppPassAcc": 10, "oppPassTot": 13, "longAcc": 0, "longTot": 0, "passVal": 0.21, "dribVal": 0.16, "touches": 31}, {"team": "AS Roma", "side": "home", "name": "Paulo Dybala", "num": 21, "pos": "F", "starter": false, "mins": 45, "prog": 13.5, "carryDist": 55.6, "carries": 8, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 13, "passTot": 14, "oppPassAcc": 9, "oppPassTot": 10, "longAcc": 0, "longTot": 0, "passVal": 0.32, "dribVal": 0.01, "touches": 29}, {"team": "AS Roma", "side": "home", "name": "Marten de Roon", "num": 15, "pos": "M", "starter": false, "mins": 34, "prog": 19.0, "carryDist": 30.4, "carries": 4, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 19, "passTot": 23, "oppPassAcc": 11, "oppPassTot": 15, "longAcc": 0, "longTot": 2, "passVal": 0.12, "dribVal": 0.02, "touches": 25}, {"team": "AS Roma", "side": "home", "name": "Niccolò Pisilli", "num": 61, "pos": "M", "starter": false, "mins": 34, "prog": 34.6, "carryDist": 80.2, "carries": 10, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 25, "passTot": 28, "oppPassAcc": 9, "oppPassTot": 10, "longAcc": 1, "longTot": 2, "passVal": 0.05, "dribVal": 0.03, "touches": 30}, {"team": "AS Roma", "side": "home", "name": "Daniele Ghilardi", "num": 87, "pos": "D", "starter": false, "mins": 11, "prog": 2.9, "carryDist": 4.0, "carries": 1, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 2, "passTot": 3, "oppPassAcc": 1, "oppPassTot": 1, "longAcc": 0, "longTot": 0, "passVal": -0.02, "dribVal": 0.14, "touches": 7}, {"team": "AS Roma", "side": "home", "name": "Gianluca Mancini", "num": 23, "pos": "D", "starter": false, "mins": 2, "prog": 0.0, "carryDist": 0.0, "carries": 0, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 0, "passTot": 0, "oppPassAcc": 0, "oppPassTot": 0, "longAcc": 0, "longTot": 0, "passVal": 0.0, "dribVal": 0.0, "touches": 2}, {"team": "Sporting CP", "side": "away", "name": "Rui Silva", "num": 1, "pos": "G", "starter": true, "mins": 90, "prog": 15.7, "carryDist": 42.3, "carries": 7, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 14, "passTot": 37, "oppPassAcc": 4, "oppPassTot": 22, "longAcc": 5, "longTot": 28, "passVal": 0.03, "dribVal": -0.02, "touches": 44}, {"team": "Sporting CP", "side": "away", "name": "Eduardo Felicíssimo", "num": 73, "pos": "D", "starter": true, "mins": 75, "prog": 22.3, "carryDist": 52.5, "carries": 8, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 19, "passTot": 28, "oppPassAcc": 6, "oppPassTot": 11, "longAcc": 1, "longTot": 4, "passVal": 0.02, "dribVal": 0.01, "touches": 39}, {"team": "Sporting CP", "side": "away", "name": "Ibrahima Ba", "num": 55, "pos": "D", "starter": true, "mins": 90, "prog": 5.6, "carryDist": 43.7, "carries": 6, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 16, "passTot": 27, "oppPassAcc": 4, "oppPassTot": 12, "longAcc": 1, "longTot": 9, "passVal": -0.02, "dribVal": 0.08, "touches": 42}, {"team": "Sporting CP", "side": "away", "name": "Gonçalo Inácio", "num": 25, "pos": "D", "starter": true, "mins": 90, "prog": 41.7, "carryDist": 74.3, "carries": 12, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 34, "passTot": 46, "oppPassAcc": 11, "oppPassTot": 17, "longAcc": 5, "longTot": 12, "passVal": 0.28, "dribVal": 0.04, "touches": 56}, {"team": "Sporting CP", "side": "away", "name": "Iván Fresneda", "num": 22, "pos": "M", "starter": true, "mins": 90, "prog": 27.8, "carryDist": 56.5, "carries": 7, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 21, "passTot": 25, "oppPassAcc": 10, "oppPassTot": 11, "longAcc": 1, "longTot": 1, "passVal": 0.12, "dribVal": 0.01, "touches": 46}, {"team": "Sporting CP", "side": "away", "name": "Silas Andersen", "num": 4, "pos": "M", "starter": true, "mins": 90, "prog": 13.6, "carryDist": 90.0, "carries": 12, "progCarries": 1, "progCarryDist": 11.2, "bestCarry": 10.7, "passAcc": 33, "passTot": 43, "oppPassAcc": 14, "oppPassTot": 20, "longAcc": 0, "longTot": 2, "passVal": 0.25, "dribVal": 0.14, "touches": 58}, {"team": "Sporting CP", "side": "away", "name": "Sergi Altimira", "num": 5, "pos": "M", "starter": true, "mins": 90, "prog": -14.2, "carryDist": 52.1, "carries": 9, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 39, "passTot": 45, "oppPassAcc": 17, "oppPassTot": 23, "longAcc": 2, "longTot": 4, "passVal": 0.1, "dribVal": -0.08, "touches": 62}, {"team": "Sporting CP", "side": "away", "name": "Maximiliano Araújo", "num": 20, "pos": "M", "starter": true, "mins": 90, "prog": 92.4, "carryDist": 154.4, "carries": 15, "progCarries": 4, "progCarryDist": 77.9, "bestCarry": 24.5, "passAcc": 33, "passTot": 40, "oppPassAcc": 12, "oppPassTot": 18, "longAcc": 1, "longTot": 2, "passVal": 0.11, "dribVal": 0.11, "touches": 70}, {"team": "Sporting CP", "side": "away", "name": "Luís Guilherme", "num": 31, "pos": "F", "starter": true, "mins": 75, "prog": 118.6, "carryDist": 238.5, "carries": 21, "progCarries": 3, "progCarryDist": 77.5, "bestCarry": 32.2, "passAcc": 26, "passTot": 29, "oppPassAcc": 18, "oppPassTot": 20, "longAcc": 0, "longTot": 1, "passVal": 0.16, "dribVal": 0.26, "touches": 46}, {"team": "Sporting CP", "side": "away", "name": "Issa Doumbia", "num": 77, "pos": "F", "starter": true, "mins": 85, "prog": 74.1, "carryDist": 145.5, "carries": 12, "progCarries": 5, "progCarryDist": 85.8, "bestCarry": 26.2, "passAcc": 22, "passTot": 26, "oppPassAcc": 14, "oppPassTot": 16, "longAcc": 0, "longTot": 0, "passVal": 0.2, "dribVal": 0.68, "touches": 47}, {"team": "Sporting CP", "side": "away", "name": "Luis Javier Suárez", "num": 97, "pos": "F", "starter": true, "mins": 85, "prog": 49.3, "carryDist": 77.8, "carries": 12, "progCarries": 1, "progCarryDist": 13.5, "bestCarry": 13.4, "passAcc": 20, "passTot": 26, "oppPassAcc": 8, "oppPassTot": 11, "longAcc": 1, "longTot": 2, "passVal": -0.11, "dribVal": 0.1, "touches": 47}, {"team": "Sporting CP", "side": "away", "name": "Zeno Debast", "num": 6, "pos": "D", "starter": false, "mins": 15, "prog": 0.0, "carryDist": 0.0, "carries": 0, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 6, "passTot": 8, "oppPassAcc": 1, "oppPassTot": 3, "longAcc": 3, "longTot": 5, "passVal": 0.02, "dribVal": 0.0, "touches": 8}, {"team": "Sporting CP", "side": "away", "name": "Geny Catamo", "num": 10, "pos": "M", "starter": false, "mins": 15, "prog": 5.3, "carryDist": 49.6, "carries": 5, "progCarries": 1, "progCarryDist": 21.5, "bestCarry": 20.6, "passAcc": 5, "passTot": 5, "oppPassAcc": 3, "oppPassTot": 3, "longAcc": 1, "longTot": 1, "passVal": 0.3, "dribVal": 0.36, "touches": 8}, {"team": "Sporting CP", "side": "away", "name": "João Simões", "num": 8, "pos": "M", "starter": false, "mins": 9, "prog": 14.4, "carryDist": 14.4, "carries": 1, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 1, "passTot": 1, "oppPassAcc": 1, "oppPassTot": 1, "longAcc": 0, "longTot": 0, "passVal": 0.02, "dribVal": 0.01, "touches": 4}, {"team": "Sporting CP", "side": "away", "name": "Rodrigo Zalazar", "num": 17, "pos": "M", "starter": false, "mins": 9, "prog": 0.0, "carryDist": 0.0, "carries": 0, "progCarries": 0, "progCarryDist": 0.0, "bestCarry": 0.0, "passAcc": 2, "passTot": 3, "oppPassAcc": 1, "oppPassTot": 2, "longAcc": 0, "longTot": 0, "passVal": -0.03, "dribVal": 0.0, "touches": 4}];
+
+    const ROMA_COLOR = '#D93848';
+    const SPORTING_COLOR = '#10B981';
+
+    let state = {
+      team: 'ALL',
+      pos: 'ALL',
+      minMins: 0,
+      per90: false,
+      search: '',
+      barMetric: 'prog',
+      sortKey: 'prog',
+      sortDir: 'desc'
+    };
+
+    let charts = {};
+
+    function getProcessedData() {
+      return RAW_DATA
+        .filter(p => {
+          if (state.team !== 'ALL' && p.team !== state.team) return false;
+          if (state.pos !== 'ALL' && p.pos !== state.pos) return false;
+          const threshold = state.per90 ? Math.max(15, state.minMins) : state.minMins;
+          if (p.mins < threshold) return false;
+          if (state.search && !p.name.toLowerCase().includes(state.search.toLowerCase())) return false;
+          return true;
+        })
+        .map(p => {
+          const factor = (state.per90 && p.mins > 0) ? (90 / p.mins) : 1;
+          return {
+            ...p,
+            prog: +(p.prog * factor).toFixed(1),
+            carryDist: +(p.carryDist * factor).toFixed(1),
+            carries: +(p.carries * factor).toFixed(1),
+            progCarries: +(p.progCarries * factor).toFixed(1),
+            progCarryDist: +(p.progCarryDist * factor).toFixed(1),
+            oppPassAcc: +(p.oppPassAcc * factor).toFixed(1),
+            oppPassTot: +(p.oppPassTot * factor).toFixed(1),
+            longAcc: +(p.longAcc * factor).toFixed(1),
+            longTot: +(p.longTot * factor).toFixed(1)
+          };
+        });
+    }
+
+    function renderKPIs() {
+      const roma = RAW_DATA.filter(p => p.team === 'AS Roma');
+      const scp = RAW_DATA.filter(p => p.team === 'Sporting CP');
+
+      const sum = (arr, k) => arr.reduce((acc, x) => acc + (x[k] || 0), 0);
+
+      const cards = [
+        {
+          title: 'Progressione Totale',
+          unit: 'm',
+          roma: sum(roma, 'prog').toFixed(1),
+          scp: sum(scp, 'prog').toFixed(1),
+          sub: 'Guadagno territoriale netto'
+        },
+        {
+          title: 'Distanza Conduzioni Progressive',
+          unit: 'm',
+          roma: sum(roma, 'progCarryDist').toFixed(1),
+          scp: sum(scp, 'progCarryDist').toFixed(1),
+          sub: `${sum(roma, 'progCarries')} vs ${sum(scp, 'progCarries')} conduzioni progressive`
+        },
+        {
+          title: 'Distanza Conduzioni Totali',
+          unit: 'm',
+          roma: sum(roma, 'carryDist').toFixed(1),
+          scp: sum(scp, 'carryDist').toFixed(1),
+          sub: `${sum(roma, 'carries')} vs ${sum(scp, 'carries')} conduzioni complessive`
+        },
+        {
+          title: 'Passaggi Metà Campo Avversaria',
+          unit: '',
+          roma: sum(roma, 'oppPassAcc'),
+          scp: sum(scp, 'oppPassAcc'),
+          sub: `Precisione: ${Math.round(sum(roma,'oppPassAcc')/sum(roma,'oppPassTot')*100)}% vs ${Math.round(sum(scp,'oppPassAcc')/sum(scp,'oppPassTot')*100)}%`
+        }
+      ];
+
+      const grid = document.getElementById('kpiGrid');
+      grid.innerHTML = cards.map(c => {
+        const rVal = parseFloat(c.roma);
+        const sVal = parseFloat(c.scp);
+        const total = Math.max(1, rVal + sVal);
+        const rPct = Math.round((rVal / total) * 100);
+        const sPct = 100 - rPct;
+
+        return `
+          <div class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+            <div>
+              <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">${c.title}</div>
+              <div class="mt-3 flex items-baseline justify-between">
+                <div>
+                  <span class="text-2xl font-extrabold text-white">${c.roma}${c.unit}</span>
+                  <span class="block text-[11px] font-semibold text-rose-400">AS Roma (${rPct}%)</span>
+                </div>
+                <div class="text-right">
+                  <span class="text-2xl font-extrabold text-white">${c.scp}${c.unit}</span>
+                  <span class="block text-[11px] font-semibold text-emerald-400">Sporting CP (${sPct}%)</span>
+                </div>
+              </div>
+            </div>
+            <div class="mt-4">
+              <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex">
+                <div style="width:${rPct}%; background:${ROMA_COLOR}"></div>
+                <div style="width:${sPct}%; background:${SPORTING_COLOR}"></div>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-2">${c.sub}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderCharts(data) {
+      const suffix = state.per90 ? " / 90'" : "";
+
+      // 1. Top 12 Bar Chart
+      const sortedTop = [...data]
+        .sort((a, b) => b[state.barMetric] - a[state.barMetric])
+        .slice(0, 12);
+
+      const metricLabels = {
+        prog: `Progressione Totale (m)${suffix}`,
+        progCarryDist: `Distanza Conduzioni Progressive (m)${suffix}`,
+        bestCarry: `Miglior Conduzione Singola (m)`
+      };
+
+      if (charts.top) charts.top.destroy();
+      charts.top = new Chart(document.getElementById('topPlayersChart'), {
+        type: 'bar',
+        data: {
+          labels: sortedTop.map(p => `${p.name} (${p.pos})`),
+          datasets: [{
+            label: metricLabels[state.barMetric],
+            data: sortedTop.map(p => p[state.barMetric]),
+            backgroundColor: sortedTop.map(p => p.team === 'AS Roma' ? ROMA_COLOR : SPORTING_COLOR),
+            borderRadius: 6,
+            barThickness: 18
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                afterLabel: (ctx) => {
+                  const p = sortedTop[ctx.dataIndex];
+                  return `Squadra: ${p.team} | Minuti: ${p.mins}'`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(51,65,85,0.35)' },
+              ticks: { color: '#94a3b8', font: { size: 11 } }
+            },
+            y: {
+              grid: { display: false },
+              ticks: { color: '#e2e8f0', font: { size: 11, weight: '600' } }
+            }
+          }
+        }
+      });
+
+      // 2. Position Grouped Bar Chart
+      const positions = ['D', 'M', 'F', 'G'];
+      const posNames = { D: 'Difensori', M: 'Centrocampisti', F: 'Attaccanti', G: 'Portieri' };
+      const romaPos = positions.map(pos =>
+        RAW_DATA.filter(p => p.team === 'AS Roma' && p.pos === pos).reduce((a, b) => a + b.prog, 0).toFixed(1)
+      );
+      const scpPos = positions.map(pos =>
+        RAW_DATA.filter(p => p.team === 'Sporting CP' && p.pos === pos).reduce((a, b) => a + b.prog, 0).toFixed(1)
+      );
+
+      if (charts.pos) charts.pos.destroy();
+      charts.pos = new Chart(document.getElementById('positionChart'), {
+        type: 'bar',
+        data: {
+          labels: positions.map(p => posNames[p]),
+          datasets: [
+            {
+              label: 'AS Roma',
+              data: romaPos,
+              backgroundColor: ROMA_COLOR,
+              borderRadius: 6
+            },
+            {
+              label: 'Sporting CP',
+              data: scpPos,
+              backgroundColor: SPORTING_COLOR,
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: { color: '#cbd5e1', font: { size: 11 } }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: '#cbd5e1', font: { size: 11 } }
+            },
+            y: {
+              grid: { color: 'rgba(51,65,85,0.35)' },
+              ticks: { color: '#94a3b8', font: { size: 11 } }
+            }
+          }
+        }
+      });
+
+      // 3. Scatter Chart
+      const romaPts = data.filter(p => p.team === 'AS Roma').map(p => ({
+        x: p.oppPassAcc,
+        y: p.progCarryDist,
+        r: Math.max(5, Math.min(18, Math.sqrt(Math.max(0, p.prog)) * 1.4)),
+        player: p
+      }));
+      const scpPts = data.filter(p => p.team === 'Sporting CP').map(p => ({
+        x: p.oppPassAcc,
+        y: p.progCarryDist,
+        r: Math.max(5, Math.min(18, Math.sqrt(Math.max(0, p.prog)) * 1.4)),
+        player: p
+      }));
+
+      if (charts.scatter) charts.scatter.destroy();
+      charts.scatter = new Chart(document.getElementById('scatterChart'), {
+        type: 'bubble',
+        data: {
+          datasets: [
+            {
+              label: 'AS Roma',
+              data: romaPts,
+              backgroundColor: 'rgba(217, 56, 72, 0.72)',
+              borderColor: ROMA_COLOR
+            },
+            {
+              label: 'Sporting CP',
+              data: scpPts,
+              backgroundColor: 'rgba(16, 185, 129, 0.72)',
+              borderColor: SPORTING_COLOR
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const p = ctx.raw.player;
+                  return `${p.name} (${p.team}): Pass Metà Avv=${p.oppPassAcc}, Cond Prog=${p.progCarryDist}m, Prog Tot=${p.prog}m`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              title: { display: true, text: `Passaggi Riusciti Metà Avv.${suffix}`, color: '#94a3b8', font: { size: 11 } },
+              grid: { color: 'rgba(51,65,85,0.35)' },
+              ticks: { color: '#94a3b8' }
+            },
+            y: {
+              title: { display: true, text: `Dist. Conduzioni Progressive (m)${suffix}`, color: '#94a3b8', font: { size: 11 } },
+              grid: { color: 'rgba(51,65,85,0.35)' },
+              ticks: { color: '#94a3b8' }
+            }
+          }
+        }
+      });
+
+      // 4. Value Chart (Pass vs Dribble Value)
+      const topValPlayers = [...data]
+        .sort((a, b) => (Math.abs(b.passVal) + Math.abs(b.dribVal)) - (Math.abs(a.passVal) + Math.abs(a.dribVal)))
+        .slice(0, 14);
+
+      if (charts.val) charts.val.destroy();
+      charts.val = new Chart(document.getElementById('valueChart'), {
+        type: 'bar',
+        data: {
+          labels: topValPlayers.map(p => p.name),
+          datasets: [
+            {
+              label: 'Pass Value Norm.',
+              data: topValPlayers.map(p => p.passVal),
+              backgroundColor: '#38bdf8',
+              borderRadius: 4
+            },
+            {
+              label: 'Dribble Value Norm.',
+              data: topValPlayers.map(p => p.dribVal),
+              backgroundColor: '#f59e0b',
+              borderRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: '#cbd5e1', font: { size: 10 }, maxRotation: 40, minRotation: 25 }
+            },
+            y: {
+              grid: { color: 'rgba(51,65,85,0.35)' },
+              ticks: { color: '#94a3b8' }
+            }
+          }
+        }
+      });
+    }
+
+    function renderTable(data) {
+      const sorted = [...data].sort((a, b) => {
+        const vA = a[state.sortKey];
+        const vB = b[state.sortKey];
+        if (typeof vA === 'string') {
+          return state.sortDir === 'asc' ? vA.localeCompare(vB) : vB.localeCompare(vA);
+        }
+        return state.sortDir === 'asc' ? vA - vB : vB - vA;
+      });
+
+      document.getElementById('rowCountLabel').textContent = `${sorted.length} giocatori visualizzati`;
+
+      const maxProg = Math.max(1, ...RAW_DATA.map(x => x.prog));
+      const tbody = document.getElementById('playersTableBody');
+
+      tbody.innerHTML = sorted.map(p => {
+        const isRoma = p.team === 'AS Roma';
+        const teamBadge = isRoma
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">AS Roma</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Sporting CP</span>`;
+
+        const progColor = p.prog < 0 ? 'text-amber-400' : (p.prog >= 80 ? 'text-emerald-400 font-bold' : 'text-white font-semibold');
+        const barW = Math.max(0, Math.min(100, (p.prog / maxProg) * 100));
+
+        return `
+          <tr class="hover:bg-slate-800/40 transition">
+            <td class="py-3 px-4 font-semibold text-white whitespace-nowrap">
+              <span class="text-slate-500 font-mono mr-1.5">#${p.num}</span>${p.name}
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap">${teamBadge}</td>
+            <td class="py-3 px-2 text-center font-mono text-slate-300">${p.pos}</td>
+            <td class="py-3 px-3 text-right font-mono text-slate-300">${p.mins}'</td>
+            <td class="py-3 px-3 text-right font-mono ${progColor}">
+              <div class="flex items-center justify-end gap-2">
+                <div class="w-16 h-1.5 bg-slate-800 rounded-full overflow-hidden hidden sm:block">
+                  <div class="h-full ${isRoma ? 'bg-rose-500' : 'bg-emerald-500'}" style="width:${barW}%"></div>
+                </div>
+                <span>${p.prog}</span>
+              </div>
+            </td>
+            <td class="py-3 px-3 text-right font-mono text-slate-200">${p.progCarryDist}</td>
+            <td class="py-3 px-3 text-right font-mono text-slate-300">${p.progCarries}</td>
+            <td class="py-3 px-3 text-right font-mono text-slate-300">${p.bestCarry}</td>
+            <td class="py-3 px-3 text-right font-mono text-slate-400">${p.carryDist}</td>
+            <td class="py-3 px-3 text-right font-mono text-slate-200">${p.oppPassAcc}/${p.oppPassTot}</td>
+            <td class="py-3 px-3 text-right font-mono text-slate-400">${p.longAcc}/${p.longTot}</td>
+            <td class="py-3 px-3 text-right font-mono ${p.passVal >= 0 ? 'text-sky-400' : 'text-rose-400'}">${p.passVal > 0 ? '+' : ''}${p.passVal.toFixed(2)}</td>
+            <td class="py-3 px-3 text-right font-mono ${p.dribVal >= 0 ? 'text-amber-400' : 'text-rose-400'}">${p.dribVal > 0 ? '+' : ''}${p.dribVal.toFixed(2)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function updateAll() {
+      const filtered = getProcessedData();
+      renderCharts(filtered);
+      renderTable(filtered);
+    }
+
+    // Event Listeners
+    document.querySelectorAll('#teamFilter button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#teamFilter button').forEach(b => {
+          b.classList.remove('bg-slate-700', 'text-white');
+          b.classList.add('text-slate-400');
+        });
+        btn.classList.add('bg-slate-700', 'text-white');
+        btn.classList.remove('text-slate-400');
+        state.team = btn.dataset.team;
+        updateAll();
+      });
+    });
+
+    document.getElementById('posFilter').addEventListener('change', e => {
+      state.pos = e.target.value;
+      updateAll();
+    });
+
+    document.getElementById('minFilter').addEventListener('change', e => {
+      state.minMins = parseInt(e.target.value, 10);
+      updateAll();
+    });
+
+    document.getElementById('per90Toggle').addEventListener('change', e => {
+      state.per90 = e.target.checked;
+      updateAll();
+    });
+
+    document.getElementById('searchInput').addEventListener('input', e => {
+      state.search = e.target.value;
+      updateAll();
+    });
+
+    document.querySelectorAll('#barMetricSelector button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#barMetricSelector button').forEach(b => {
+          b.classList.remove('bg-slate-700', 'text-white');
+          b.classList.add('text-slate-400');
+        });
+        btn.classList.add('bg-slate-700', 'text-white');
+        btn.classList.remove('text-slate-400');
+        state.barMetric = btn.dataset.metric;
+        updateAll();
+      });
+    });
+
+    document.querySelectorAll('th.sortable').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (state.sortKey === key) {
+          state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+        } else {
+          state.sortKey = key;
+          state.sortDir = key === 'name' || key === 'team' || key === 'pos' ? 'asc' : 'desc';
+        }
+        updateAll();
+      });
+    });
+
+    // Init
+    renderKPIs();
+    updateAll();
+  </script>
+</body>
+</html>
