@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analisi Prestazioni di Corsa — AS Roma vs Sporting CP</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0b0f19;
+      color: #f1f5f9;
+    }
+    .glass-card {
+      background: rgba(17, 24, 39, 0.85);
+      border: 1px solid rgba(51, 65, 85, 0.6);
+      backdrop-filter: blur(12px);
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    th.sortable {
+      cursor: pointer;
+      user-select: none;
+    }
+    th.sortable:hover {
+      color: #ffffff;
+      background-color: rgba(30, 41, 59, 0.8);
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-rose-500/30">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Header -->
+    <header class="glass-card rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
+          <span class="inline-block w-2 h-2 rounded-full bg-rose-500"></span>
+          Match Analytics • Prestazioni Atletiche & Corsa
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+          AS Roma <span class="text-slate-500 font-normal">vs</span> Sporting CP
+        </h1>
+        <p class="text-sm text-slate-400 mt-1">
+          Distanza percorsa, fasce di intensità (corsa, alta velocità, sprint), numero di scatti e velocità di punta
+        </p>
+      </div>
+
+      <!-- Controls -->
+      <div class="flex flex-wrap items-center gap-3">
+        <!-- Team Filter -->
+        <div class="flex rounded-xl bg-slate-900/90 p-1 border border-slate-800" id="teamFilter">
+          <button data-team="ALL" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 text-white transition">Entrambe</button>
+          <button data-team="AS Roma" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">AS Roma</button>
+          <button data-team="Sporting CP" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">Sporting CP</button>
+        </div>
+
+        <!-- Position Filter -->
+        <select id="posFilter" class="bg-slate-900/90 border border-slate-800 text-slate-200 text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:border-slate-600">
+          <option value="ALL">Tutti i Ruoli</option>
+          <option value="D">Difensori (D)</option>
+          <option value="M">Centrocampisti (M)</option>
+          <option value="F">Attaccanti (F)</option>
+          <option value="G">Portieri (G)</option>
+        </select>
+
+        <!-- Min Minutes -->
+        <select id="minFilter" class="bg-slate-900/90 border border-slate-800 text-slate-200 text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:border-slate-600">
+          <option value="0">Minuti: Tutti</option>
+          <option value="15">Minuti ≥ 15'</option>
+          <option value="45">Minuti ≥ 45'</option>
+          <option value="70">Minuti ≥ 70'</option>
+        </select>
+
+        <!-- Per 90 Toggle -->
+        <label class="inline-flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 cursor-pointer select-none">
+          <input type="checkbox" id="per90Toggle" class="accent-rose-500 w-3.5 h-3.5 rounded" />
+          <span class="text-xs font-semibold text-slate-200">Per 90' <span class="text-slate-500">(≥15')</span></span>
+        </label>
+      </div>
+    </header>
+
+    <!-- Team Head-to-Head KPI Cards -->
+    <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" id="kpiGrid"></section>
+
+    <!-- Charts Row 1 -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Top Players Bar Chart -->
+      <div class="lg:col-span-7 glass-card rounded-2xl p-5 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-white">Top 12 Giocatori per Metrica Atletica</h2>
+            <p class="text-xs text-slate-400">Ordinati per parametro selezionato</p>
+          </div>
+          <div class="flex flex-wrap rounded-lg bg-slate-900 p-1 border border-slate-800 text-xs" id="barMetricSelector">
+            <button data-metric="km" class="px-2.5 py-1 rounded-md font-semibold bg-slate-700 text-white">Km Totali</button>
+            <button data-metric="hiKm" class="px-2.5 py-1 rounded-md font-semibold text-slate-400 hover:text-white">Alta Intensità</button>
+            <button data-metric="sprints" class="px-2.5 py-1 rounded-md font-semibold text-slate-400 hover:text-white">Sprint (#)</button>
+            <button data-metric="topSpeed" class="px-2.5 py-1 rounded-md font-semibold text-slate-400 hover:text-white">Vel. Max</button>
+          </div>
+        </div>
+        <div class="relative flex-1 min-h-[340px]">
+          <canvas id="topPlayersChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Position Comparison -->
+      <div class="lg:col-span-5 glass-card rounded-2xl p-5 flex flex-col">
+        <div class="mb-4">
+          <h2 class="text-base font-bold text-white">Chilometri per Reparto</h2>
+          <p class="text-xs text-slate-400">Distanza complessiva percorsa per ruolo (D, M, F, G)</p>
+        </div>
+        <div class="relative flex-1 min-h-[340px]">
+          <canvas id="positionChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Charts Row 2 -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Scatter: Total Km vs High Speed + Sprint Km -->
+      <div class="lg:col-span-6 glass-card rounded-2xl p-5 flex flex-col">
+        <div class="mb-4">
+          <h2 class="text-base font-bold text-white">Volume vs Intensità: Km Totali vs Alta Velocità + Sprint</h2>
+          <p class="text-xs text-slate-400">Asse X: Distanza totale (km) • Asse Y: Alta velocità + Sprint (km) • Dimensione: N° Sprint</p>
+        </div>
+        <div class="relative flex-1 min-h-[320px]">
+          <canvas id="scatterChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Stacked Intensity Breakdown -->
+      <div class="lg:col-span-6 glass-card rounded-2xl p-5 flex flex-col">
+        <div class="mb-4">
+          <h2 class="text-base font-bold text-white">Ripartizione Fasce di Velocità (Top 14 per Km)</h2>
+          <p class="text-xs text-slate-400">Camminata, Jogging, Corsa, Alta Velocità e Sprint (in km)</p>
+        </div>
+        <div class="relative flex-1 min-h-[320px]">
+          <canvas id="zonesChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Player Detailed Table -->
+    <section class="glass-card rounded-2xl overflow-hidden">
+      <div class="p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-white">Dettaglio Atletica Individuale</h2>
+          <p class="text-xs text-slate-400">Clicca sulle intestazioni di colonna per ordinare • <span id="rowCountLabel">31 giocatori</span></p>
+        </div>
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="Cerca giocatore..."
+          class="bg-slate-900/90 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-slate-600 w-full sm:w-64"
+        />
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-900/80 text-slate-400 border-b border-slate-800 uppercase tracking-wider text-[11px]">
+              <th class="py-3 px-4 sortable" data-sort="name">Giocatore</th>
+              <th class="py-3 px-3 sortable" data-sort="team">Squadra</th>
+              <th class="py-3 px-2 text-center sortable" data-sort="pos">Ruolo</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="mins">Min</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="km">Km Tot ▾</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="topSpeed">Vel. Max (km/h)</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="sprints">Sprint (#)</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="hiKm">Alta Int. (km)</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="sprintKm">Sprint (km)</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="hsrKm">Alta Vel. (km)</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="runKm">Corsa (km)</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="jogKm">Jogging (km)</th>
+              <th class="py-3 px-3 text-right sortable" data-sort="walkKm">Camminata (km)</th>
+            </tr>
+          </thead>
+          <tbody id="playersTableBody" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const RAW_DATA = [{"team": "AS Roma", "side": "home", "name": "Mile Svilar", "num": 99, "pos": "G", "starter": true, "mins": 90, "km": 5.37, "topSpeed": 25.8, "sprints": 0, "walkKm": 3.62, "jogKm": 1.46, "runKm": 0.21, "hsrKm": 0.05, "sprintKm": 0.0, "hiKm": 0.05}, {"team": "AS Roma", "side": "home", "name": "Leonardo Balerdi", "num": 26, "pos": "D", "starter": true, "mins": 88, "km": 9.92, "topSpeed": 31.2, "sprints": 10, "walkKm": 2.83, "jogKm": 4.87, "runKm": 1.5, "hsrKm": 0.57, "sprintKm": 0.2, "hiKm": 0.77}, {"team": "AS Roma", "side": "home", "name": "Evan Ndicka", "num": 5, "pos": "D", "starter": true, "mins": 90, "km": 10.43, "topSpeed": 31.5, "sprints": 8, "walkKm": 2.78, "jogKm": 5.51, "runKm": 1.37, "hsrKm": 0.48, "sprintKm": 0.15, "hiKm": 0.63}, {"team": "AS Roma", "side": "home", "name": "Mario Hermoso", "num": 22, "pos": "D", "starter": true, "mins": 90, "km": 10.83, "topSpeed": 32.1, "sprints": 12, "walkKm": 2.84, "jogKm": 5.5, "runKm": 1.56, "hsrKm": 0.57, "sprintKm": 0.28, "hiKm": 0.85}, {"team": "AS Roma", "side": "home", "name": "Emanuele Lulli", "num": 77, "pos": "M", "starter": true, "mins": 90, "km": 11.33, "topSpeed": 32.7, "sprints": 17, "walkKm": 2.77, "jogKm": 5.45, "runKm": 1.8, "hsrKm": 0.82, "sprintKm": 0.36, "hiKm": 1.18}, {"team": "AS Roma", "side": "home", "name": "Bryan Cristante", "num": 4, "pos": "M", "starter": true, "mins": 56, "km": 7.61, "topSpeed": 27.3, "sprints": 2, "walkKm": 1.54, "jogKm": 3.98, "runKm": 1.53, "hsrKm": 0.45, "sprintKm": 0.04, "hiKm": 0.49}, {"team": "AS Roma", "side": "home", "name": "Manu Koné", "num": 17, "pos": "M", "starter": true, "mins": 56, "km": 0.0, "topSpeed": 0.0, "sprints": 0, "walkKm": 0.0, "jogKm": 0.0, "runKm": 0.0, "hsrKm": 0.0, "sprintKm": 0.0, "hiKm": 0.0}, {"team": "AS Roma", "side": "home", "name": "Nahuel Molina", "num": 20, "pos": "M", "starter": true, "mins": 83, "km": 9.63, "topSpeed": 32.3, "sprints": 13, "walkKm": 2.65, "jogKm": 4.36, "runKm": 1.56, "hsrKm": 0.71, "sprintKm": 0.33, "hiKm": 1.04}, {"team": "AS Roma", "side": "home", "name": "Matías Soulé", "num": 18, "pos": "F", "starter": true, "mins": 90, "km": 10.8, "topSpeed": 31.1, "sprints": 10, "walkKm": 3.23, "jogKm": 5.06, "runKm": 1.61, "hsrKm": 0.65, "sprintKm": 0.21, "hiKm": 0.86}, {"team": "AS Roma", "side": "home", "name": "Rodrigo Mora", "num": 86, "pos": "F", "starter": true, "mins": 45, "km": 5.71, "topSpeed": 31.0, "sprints": 7, "walkKm": 1.49, "jogKm": 2.78, "runKm": 0.97, "hsrKm": 0.4, "sprintKm": 0.14, "hiKm": 0.54}, {"team": "AS Roma", "side": "home", "name": "Donyell Malen", "num": 14, "pos": "F", "starter": true, "mins": 90, "km": 9.4, "topSpeed": 32.4, "sprints": 9, "walkKm": 3.45, "jogKm": 4.18, "runKm": 1.07, "hsrKm": 0.48, "sprintKm": 0.23, "hiKm": 0.71}, {"team": "AS Roma", "side": "home", "name": "Paulo Dybala", "num": 21, "pos": "F", "starter": false, "mins": 45, "km": 5.6, "topSpeed": 30.0, "sprints": 6, "walkKm": 1.46, "jogKm": 2.58, "runKm": 1.09, "hsrKm": 0.41, "sprintKm": 0.14, "hiKm": 0.55}, {"team": "AS Roma", "side": "home", "name": "Marten de Roon", "num": 15, "pos": "M", "starter": false, "mins": 34, "km": 4.77, "topSpeed": 29.5, "sprints": 4, "walkKm": 1.06, "jogKm": 2.45, "runKm": 1.11, "hsrKm": 0.3, "sprintKm": 0.1, "hiKm": 0.4}, {"team": "AS Roma", "side": "home", "name": "Niccolò Pisilli", "num": 61, "pos": "M", "starter": false, "mins": 34, "km": 4.91, "topSpeed": 28.4, "sprints": 4, "walkKm": 0.99, "jogKm": 2.49, "runKm": 1.19, "hsrKm": 0.36, "sprintKm": 0.07, "hiKm": 0.43}, {"team": "AS Roma", "side": "home", "name": "Daniele Ghilardi", "num": 87, "pos": "D", "starter": false, "mins": 11, "km": 1.38, "topSpeed": 26.1, "sprints": 1, "walkKm": 0.26, "jogKm": 0.66, "runKm": 0.3, "hsrKm": 0.13, "sprintKm": 0.02, "hiKm": 0.15}, {"team": "AS Roma", "side": "home", "name": "Gianluca Mancini", "num": 23, "pos": "D", "starter": false, "mins": 2, "km": 0.75, "topSpeed": 29.7, "sprints": 1, "walkKm": 0.11, "jogKm": 0.33, "runKm": 0.23, "hsrKm": 0.06, "sprintKm": 0.03, "hiKm": 0.09}, {"team": "Sporting CP", "side": "away", "name": "Rui Silva", "num": 1, "pos": "G", "starter": true, "mins": 90, "km": 4.81, "topSpeed": 22.2, "sprints": 0, "walkKm": 3.54, "jogKm": 1.26, "runKm": 0.08, "hsrKm": 0.01, "sprintKm": 0.0, "hiKm": 0.01}, {"team": "Sporting CP", "side": "away", "name": "Eduardo Felicíssimo", "num": 73, "pos": "D", "starter": true, "mins": 75, "km": 8.85, "topSpeed": 32.4, "sprints": 8, "walkKm": 2.13, "jogKm": 4.64, "runKm": 1.35, "hsrKm": 0.56, "sprintKm": 0.2, "hiKm": 0.76}, {"team": "Sporting CP", "side": "away", "name": "Ibrahima Ba", "num": 55, "pos": "D", "starter": true, "mins": 90, "km": 10.52, "topSpeed": 31.2, "sprints": 8, "walkKm": 2.9, "jogKm": 5.61, "runKm": 1.39, "hsrKm": 0.43, "sprintKm": 0.16, "hiKm": 0.59}, {"team": "Sporting CP", "side": "away", "name": "Gonçalo Inácio", "num": 25, "pos": "D", "starter": true, "mins": 90, "km": 11.15, "topSpeed": 30.3, "sprints": 8, "walkKm": 2.74, "jogKm": 5.97, "runKm": 1.67, "hsrKm": 0.71, "sprintKm": 0.15, "hiKm": 0.86}, {"team": "Sporting CP", "side": "away", "name": "Iván Fresneda", "num": 22, "pos": "M", "starter": true, "mins": 90, "km": 12.06, "topSpeed": 31.1, "sprints": 17, "walkKm": 2.75, "jogKm": 5.63, "runKm": 2.36, "hsrKm": 1.13, "sprintKm": 0.3, "hiKm": 1.43}, {"team": "Sporting CP", "side": "away", "name": "Silas Andersen", "num": 4, "pos": "M", "starter": true, "mins": 90, "km": 12.62, "topSpeed": 29.9, "sprints": 13, "walkKm": 2.54, "jogKm": 6.46, "runKm": 2.62, "hsrKm": 0.9, "sprintKm": 0.26, "hiKm": 1.16}, {"team": "Sporting CP", "side": "away", "name": "Sergi Altimira", "num": 5, "pos": "M", "starter": true, "mins": 90, "km": 12.36, "topSpeed": 30.2, "sprints": 9, "walkKm": 2.54, "jogKm": 6.19, "runKm": 2.59, "hsrKm": 0.82, "sprintKm": 0.13, "hiKm": 0.95}, {"team": "Sporting CP", "side": "away", "name": "Maximiliano Araújo", "num": 20, "pos": "M", "starter": true, "mins": 90, "km": 11.38, "topSpeed": 31.6, "sprints": 20, "walkKm": 2.76, "jogKm": 5.54, "runKm": 1.8, "hsrKm": 0.85, "sprintKm": 0.42, "hiKm": 1.27}, {"team": "Sporting CP", "side": "away", "name": "Luís Guilherme", "num": 31, "pos": "F", "starter": true, "mins": 75, "km": 8.79, "topSpeed": 32.1, "sprints": 14, "walkKm": 2.48, "jogKm": 4.16, "runKm": 1.18, "hsrKm": 0.63, "sprintKm": 0.27, "hiKm": 0.9}, {"team": "Sporting CP", "side": "away", "name": "Issa Doumbia", "num": 77, "pos": "F", "starter": true, "mins": 85, "km": 10.74, "topSpeed": 31.9, "sprints": 16, "walkKm": 2.58, "jogKm": 5.12, "runKm": 1.79, "hsrKm": 0.85, "sprintKm": 0.29, "hiKm": 1.14}, {"team": "Sporting CP", "side": "away", "name": "Luis Javier Suárez", "num": 97, "pos": "F", "starter": true, "mins": 85, "km": 9.52, "topSpeed": 32.0, "sprints": 10, "walkKm": 2.95, "jogKm": 4.69, "runKm": 1.17, "hsrKm": 0.52, "sprintKm": 0.2, "hiKm": 0.72}, {"team": "Sporting CP", "side": "away", "name": "Zeno Debast", "num": 6, "pos": "D", "starter": false, "mins": 15, "km": 2.24, "topSpeed": 26.7, "sprints": 1, "walkKm": 0.53, "jogKm": 1.25, "runKm": 0.39, "hsrKm": 0.06, "sprintKm": 0.02, "hiKm": 0.08}, {"team": "Sporting CP", "side": "away", "name": "Geny Catamo", "num": 10, "pos": "M", "starter": false, "mins": 15, "km": 2.31, "topSpeed": 31.6, "sprints": 4, "walkKm": 0.63, "jogKm": 1.12, "runKm": 0.4, "hsrKm": 0.14, "sprintKm": 0.1, "hiKm": 0.24}, {"team": "Sporting CP", "side": "away", "name": "João Simões", "num": 8, "pos": "M", "starter": false, "mins": 9, "km": 1.28, "topSpeed": 30.7, "sprints": 4, "walkKm": 0.26, "jogKm": 0.65, "runKm": 0.29, "hsrKm": 0.12, "sprintKm": 0.1, "hiKm": 0.22}, {"team": "Sporting CP", "side": "away", "name": "Rodrigo Zalazar", "num": 17, "pos": "M", "starter": false, "mins": 9, "km": 1.32, "topSpeed": 30.3, "sprints": 3, "walkKm": 0.25, "jogKm": 0.53, "runKm": 0.37, "hsrKm": 0.21, "sprintKm": 0.08, "hiKm": 0.29}];
+
+    const ROMA_COLOR = '#D93848';
+    const SPORTING_COLOR = '#10B981';
+
+    let state = {
+      team: 'ALL',
+      pos: 'ALL',
+      minMins: 0,
+      per90: false,
+      search: '',
+      barMetric: 'km',
+      sortKey: 'km',
+      sortDir: 'desc'
+    };
+
+    let charts = {};
+
+    function getProcessedData() {
+      return RAW_DATA
+        .filter(p => {
+          if (state.team !== 'ALL' && p.team !== state.team) return false;
+          if (state.pos !== 'ALL' && p.pos !== state.pos) return false;
+          const threshold = state.per90 ? Math.max(15, state.minMins) : state.minMins;
+          if (p.mins < threshold) return false;
+          if (state.search && !p.name.toLowerCase().includes(state.search.toLowerCase())) return false;
+          return true;
+        })
+        .map(p => {
+          const factor = (state.per90 && p.mins > 0) ? (90 / p.mins) : 1;
+          return {
+            ...p,
+            km: +(p.km * factor).toFixed(2),
+            sprints: +(p.sprints * factor).toFixed(1),
+            walkKm: +(p.walkKm * factor).toFixed(2),
+            jogKm: +(p.jogKm * factor).toFixed(2),
+            runKm: +(p.runKm * factor).toFixed(2),
+            hsrKm: +(p.hsrKm * factor).toFixed(2),
+            sprintKm: +(p.sprintKm * factor).toFixed(2),
+            hiKm: +(p.hiKm * factor).toFixed(2)
+          };
+        });
+    }
+
+    function renderKPIs() {
+      const roma = RAW_DATA.filter(p => p.team === 'AS Roma');
+      const scp = RAW_DATA.filter(p => p.team === 'Sporting CP');
+
+      const sum = (arr, k) => arr.reduce((acc, x) => acc + (x[k] || 0), 0);
+      const maxTopRoma = roma.reduce((best, x) => x.topSpeed > best.topSpeed ? x : best, roma[0]);
+      const maxTopScp = scp.reduce((best, x) => x.topSpeed > best.topSpeed ? x : best, scp[0]);
+
+      const cards = [
+        {
+          title: 'Distanza Totale Percorsa',
+          unit: ' km',
+          roma: sum(roma, 'km').toFixed(1),
+          scp: sum(scp, 'km').toFixed(1),
+          sub: 'Volume complessivo di squadra'
+        },
+        {
+          title: 'Alta Velocità + Sprint',
+          unit: ' km',
+          roma: sum(roma, 'hiKm').toFixed(2),
+          scp: sum(scp, 'hiKm').toFixed(2),
+          sub: `Sprint km: ${sum(roma, 'sprintKm').toFixed(2)} vs ${sum(scp, 'sprintKm').toFixed(2)} km`
+        },
+        {
+          title: 'Numero Totale di Sprint',
+          unit: '',
+          roma: Math.round(sum(roma, 'sprints')),
+          scp: Math.round(sum(scp, 'sprints')),
+          sub: 'Scatti ad altissima intensità'
+        },
+        {
+          title: 'Velocità Massima Raggiunta',
+          unit: ' km/h',
+          roma: maxTopRoma.topSpeed.toFixed(1),
+          scp: maxTopScp.topSpeed.toFixed(1),
+          sub: `${maxTopRoma.name} vs ${maxTopScp.name}`
+        }
+      ];
+
+      const grid = document.getElementById('kpiGrid');
+      grid.innerHTML = cards.map(c => {
+        const rVal = parseFloat(c.roma);
+        const sVal = parseFloat(c.scp);
+        const total = Math.max(1, rVal + sVal);
+        const rPct = Math.round((rVal / total) * 100);
+        const sPct = 100 - rPct;
+
+        return `
+          <div class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+            <div>
+              <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">${c.title}</div>
+              <div class="mt-3 flex items-baseline justify-between">
+                <div>
+                  <span class="text-2xl font-extrabold text-white">${c.roma}${c.unit}</span>
+                  <span class="block text-[11px] font-semibold text-rose-400">AS Roma (${rPct}%)</span>
+                </div>
+                <div class="text-right">
+                  <span class="text-2xl font-extrabold text-white">${c.scp}${c.unit}</span>
+                  <span class="block text-[11px] font-semibold text-emerald-400">Sporting CP (${sPct}%)</span>
+                </div>
+              </div>
+            </div>
+            <div class="mt-4">
+              <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex">
+                <div style="width:${rPct}%; background:${ROMA_COLOR}"></div>
+                <div style="width:${sPct}%; background:${SPORTING_COLOR}"></div>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-2">${c.sub}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderCharts(data) {
+      const suffix = state.per90 ? " / 90'" : "";
+
+      // 1. Top 12 Bar Chart
+      const sortedTop = [...data]
+        .sort((a, b) => b[state.barMetric] - a[state.barMetric])
+        .slice(0, 12);
+
+      const metricLabels = {
+        km: `Distanza Totale (km)${suffix}`,
+        hiKm: `Alta Velocità + Sprint (km)${suffix}`,
+        sprints: `Numero di Sprint${suffix}`,
+        topSpeed: `Velocità Massima (km/h)`
+      };
+
+      if (charts.top) charts.top.destroy();
+      charts.top = new Chart(document.getElementById('topPlayersChart'), {
+        type: 'bar',
+        data: {
+          labels: sortedTop.map(p => `${p.name} (${p.pos})`),
+          datasets: [{
+            label: metricLabels[state.barMetric],
+            data: sortedTop.map(p => p[state.barMetric]),
+            backgroundColor: sortedTop.map(p => p.team === 'AS Roma' ? ROMA_COLOR : SPORTING_COLOR),
+            borderRadius: 6,
+            barThickness: 18
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                afterLabel: (ctx) => {
+                  const p = sortedTop[ctx.dataIndex];
+                  return `Squadra: ${p.team} | Minuti: ${p.mins}' | Vel Max: ${p.topSpeed} km/h`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              min: state.barMetric === 'topSpeed' ? 28 : 0,
+              grid: { color: 'rgba(51,65,85,0.35)' },
+              ticks: { color: '#94a3b8', font: { size: 11 } }
+            },
+            y: {
+              grid: { display: false },
+              ticks: { color: '#e2e8f0', font: { size: 11, weight: '600' } }
+            }
+          }
+        }
+      });
+
+      // 2. Position Grouped Bar Chart
+      const positions = ['D', 'M', 'F', 'G'];
+      const posNames = { D: 'Difensori', M: 'Centrocampisti', F: 'Attaccanti', G: 'Portieri' };
+      const romaPos = positions.map(pos =>
+        RAW_DATA.filter(p => p.team === 'AS Roma' && p.pos === pos).reduce((a, b) => a + b.km, 0).toFixed(1)
+      );
+      const scpPos = positions.map(pos =>
+        RAW_DATA.filter(p => p.team === 'Sporting CP' && p.pos === pos).reduce((a, b) => a + b.km, 0).toFixed(1)
+      );
+
+      if (charts.pos) charts.pos.destroy();
+      charts.pos = new Chart(document.getElementById('positionChart'), {
+        type: 'bar',
+        data: {
+          labels: positions.map(p => posNames[p]),
+          datasets: [
+            {
+              label: 'AS Roma (km)',
+              data: romaPos,
+              backgroundColor: ROMA_COLOR,
+              borderRadius: 6
+            },
+            {
+              label: 'Sporting CP (km)',
+              data: scpPos,
+              backgroundColor: SPORTING_COLOR,
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: { color: '#cbd5e1', font: { size: 11 } }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: '#cbd5e1', font: { size: 11 } }
+            },
+            y: {
+              grid: { color: 'rgba(51,65,85,0.35)' },
+              ticks: { color: '#94a3b8', font: { size: 11 } }
+            }
+          }
+        }
+      });
+
+      // 3. Scatter Chart: Km vs High Intensity
+      const romaPts = data.filter(p => p.team === 'AS Roma').map(p => ({
+        x: p.km,
+        y: p.hiKm,
+        r: Math.max(5, Math.min(18, Math.sqrt(Math.max(0, p.sprints)) * 2.5)),
+        player: p
+      }));
+      const scpPts = data.filter(p => p.team === 'Sporting CP').map(p => ({
+        x: p.km,
+        y: p.hiKm,
+        r: Math.max(5, Math.min(18, Math.sqrt(Math.max(0, p.sprints)) * 2.5)),
+        player: p
+      }));
+
+      if (charts.scatter) charts.scatter.destroy();
+      charts.scatter = new Chart(document.getElementById('scatterChart'), {
+        type: 'bubble',
+        data: {
+          datasets: [
+            {
+              label: 'AS Roma',
+              data: romaPts,
+              backgroundColor: 'rgba(217, 56, 72, 0.72)',
+              borderColor: ROMA_COLOR
+            },
+            {
+              label: 'Sporting CP',
+              data: scpPts,
+              backgroundColor: 'rgba(16, 185, 129, 0.72)',
+              borderColor: SPORTING_COLOR
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const p = ctx.raw.player;
+                  return `${p.name} (${p.team}): ${p.km} km tot, ${p.hiKm} km alta int., ${p.sprints} sprint, ${p.topSpeed} km/h`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              title: { display: true, text: `Distanza Totale (km)${suffix}`, color: '#94a3b8', font: { size: 11 } },
+              grid: { color: 'rgba(51,65,85,0.35)' },
+              ticks: { color: '#94a3b8' }
+            },
+            y: {
+              title: { display: true, text: `Alta Velocità + Sprint (km)${suffix}`, color: '#94a3b8', font: { size: 11 } },
+              grid: { color: 'rgba(51,65,85,0.35)' },
+              ticks: { color: '#94a3b8' }
+            }
+          }
+        }
+      });
+
+      // 4. Stacked Intensity Zones Chart
+      const topKmPlayers = [...data]
+        .sort((a, b) => b.km - a.km)
+        .slice(0, 14);
+
+      if (charts.zones) charts.zones.destroy();
+      charts.zones = new Chart(document.getElementById('zonesChart'), {
+        type: 'bar',
+        data: {
+          labels: topKmPlayers.map(p => p.name),
+          datasets: [
+            {
+              label: 'Camminata',
+              data: topKmPlayers.map(p => p.walkKm),
+              backgroundColor: '#475569'
+            },
+            {
+              label: 'Jogging',
+              data: topKmPlayers.map(p => p.jogKm),
+              backgroundColor: '#38bdf8'
+            },
+            {
+              label: 'Corsa',
+              data: topKmPlayers.map(p => p.runKm),
+              backgroundColor: '#10b981'
+            },
+            {
+              label: 'Alta Velocità',
+              data: topKmPlayers.map(p => p.hsrKm),
+              backgroundColor: '#f59e0b'
+            },
+            {
+              label: 'Sprint',
+              data: topKmPlayers.map(p => p.sprintKm),
+              backgroundColor: '#f43f5e'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { size: 10 } } }
+          },
+          scales: {
+            x: {
+              stacked: true,
+              grid: { display: false },
+              ticks: { color: '#cbd5e1', font: { size: 10 }, maxRotation: 40, minRotation: 25 }
+            },
+            y: {
+              stacked: true,
+              grid: { color: 'rgba(51,65,85,0.35)' },
+              ticks: { color: '#94a3b8' }
+            }
+          }
+        }
+      });
+    }
+
+    function renderTable(data) {
+      const sorted = [...data].sort((a, b) => {
+        const vA = a[state.sortKey];
+        const vB = b[state.sortKey];
+        if (typeof vA === 'string') {
+          return state.sortDir === 'asc' ? vA.localeCompare(vB) : vB.localeCompare(vA);
+        }
+        return state.sortDir === 'asc' ? vA - vB : vB - vA;
+      });
+
+      document.getElementById('rowCountLabel').textContent = `${sorted.length} giocatori visualizzati`;
+
+      const maxKm = Math.max(1, ...RAW_DATA.map(x => x.km));
+      const tbody = document.getElementById('playersTableBody');
+
+      tbody.innerHTML = sorted.map(p => {
+        const isRoma = p.team === 'AS Roma';
+        const teamBadge = isRoma
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">AS Roma</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Sporting CP</span>`;
+
+        const barW = Math.max(0, Math.min(100, (p.km / maxKm) * 100));
+        const speedColor = p.topSpeed >= 33.5 ? 'text-amber-400 font-bold' : 'text-slate-200';
+
+        return `
+          <tr class="hover:bg-slate-800/40 transition">
+            <td class="py-3 px-4 font-semibold text-white whitespace-nowrap">
+              <span class="text-slate-500 font-mono mr-1.5">#${p.num}</span>${p.name}
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap">${teamBadge}</td>
+            <td class="py-3 px-2 text-center font-mono text-slate-300">${p.pos}</td>
+            <td class="py-3 px-3 text-right font-mono text-slate-300">${p.mins}'</td>
+            <td class="py-3 px-3 text-right font-mono text-white font-semibold">
+              <div class="flex items-center justify-end gap-2">
+                <div class="w-16 h-1.5 bg-slate-800 rounded-full overflow-hidden hidden sm:block">
+                  <div class="h-full ${isRoma ? 'bg-rose-500' : 'bg-emerald-500'}" style="width:${barW}%"></div>
+                </div>
+                <span>${p.km.toFixed(2)}</span>
+              </div>
+            </td>
+            <td class="py-3 px-3 text-right font-mono ${speedColor}">${p.topSpeed.toFixed(1)}</td>
+            <td class="py-3 px-3 text-right font-mono text-rose-300 font-semibold">${p.sprints}</td>
+            <td class="py-3 px-3 text-right font-mono text-amber-300">${p.hiKm.toFixed(2)}</td>
+            <td class="py-3 px-3 text-right font-mono text-slate-300">${p.sprintKm.toFixed(2)}</td>
+            <td class="py-3 px-3 text-right font-mono text-slate-300">${p.hsrKm.toFixed(2)}</td>
+            <td class="py-3 px-3 text-right font-mono text-emerald-300">${p.runKm.toFixed(2)}</td>
+            <td class="py-3 px-3 text-right font-mono text-sky-300">${p.jogKm.toFixed(2)}</td>
+            <td class="py-3 px-3 text-right font-mono text-slate-400">${p.walkKm.toFixed(2)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function updateAll() {
+      const filtered = getProcessedData();
+      renderCharts(filtered);
+      renderTable(filtered);
+    }
+
+    // Event Listeners
+    document.querySelectorAll('#teamFilter button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#teamFilter button').forEach(b => {
+          b.classList.remove('bg-slate-700', 'text-white');
+          b.classList.add('text-slate-400');
+        });
+        btn.classList.add('bg-slate-700', 'text-white');
+        btn.classList.remove('text-slate-400');
+        state.team = btn.dataset.team;
+        updateAll();
+      });
+    });
+
+    document.getElementById('posFilter').addEventListener('change', e => {
+      state.pos = e.target.value;
+      updateAll();
+    });
+
+    document.getElementById('minFilter').addEventListener('change', e => {
+      state.minMins = parseInt(e.target.value, 10);
+      updateAll();
+    });
+
+    document.getElementById('per90Toggle').addEventListener('change', e => {
+      state.per90 = e.target.checked;
+      updateAll();
+    });
+
+    document.getElementById('searchInput').addEventListener('input', e => {
+      state.search = e.target.value;
+      updateAll();
+    });
+
+    document.querySelectorAll('#barMetricSelector button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#barMetricSelector button').forEach(b => {
+          b.classList.remove('bg-slate-700', 'text-white');
+          b.classList.add('text-slate-400');
+        });
+        btn.classList.add('bg-slate-700', 'text-white');
+        btn.classList.remove('text-slate-400');
+        state.barMetric = btn.dataset.metric;
+        updateAll();
+      });
+    });
+
+    document.querySelectorAll('th.sortable').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (state.sortKey === key) {
+          state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+        } else {
+          state.sortKey = key;
+          state.sortDir = key === 'name' || key === 'team' || key === 'pos' ? 'asc' : 'desc';
+        }
+        updateAll();
+      });
+    });
+
+    // Init
+    renderKPIs();
+    updateAll();
+  </script>
+</body>
+</html>
